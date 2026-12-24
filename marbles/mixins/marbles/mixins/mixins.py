@@ -440,7 +440,8 @@ class FileMixins(abc.ABC):
     ``filename`` argument which can accept a file name as a
     :class:`str` or :py:class:`bytes` object, or a `file-like object`_.
     Accepting a file-like object is useful for testing files that are
-    not present locally, e.g., files in HDFS.
+    not present locally, e.g., files in HDFS. Assertions leave caller-owned
+    files open and preserve their position.
 
     .. _file-like object: http://docs.python.org/3/glossary.html#term-file-like-object
 
@@ -573,7 +574,8 @@ class FileMixins(abc.ABC):
                 raise TypeError('Expected file-like object')
             raise e  # pragma: no cover
         finally:
-            f.close()
+            if f is not filename:
+                f.close()
 
         return fname
 
@@ -591,7 +593,8 @@ class FileMixins(abc.ABC):
         else:
             filetype = os.path.splitext(fname)[-1]
         finally:
-            f.close()
+            if f is not filename:
+                f.close()
 
         return filetype
 
@@ -607,7 +610,8 @@ class FileMixins(abc.ABC):
                 raise TypeError('Expected file-like object')
             raise e  # pragma: no cover
         finally:
-            f.close()
+            if f is not filename:
+                f.close()
 
         return encoding
 
@@ -615,6 +619,8 @@ class FileMixins(abc.ABC):
         f = self._get_or_open_file(filename)
 
         try:
+            if f is filename:
+                position = f.tell()
             f.seek(0, os.SEEK_END)
         except AttributeError as e:
             # If f doesn't have a seek method,
@@ -623,9 +629,14 @@ class FileMixins(abc.ABC):
                 raise TypeError('Expected file-like object')
             raise e  # pragma: no cover
         else:
-            length = f.tell()
+            try:
+                length = f.tell()
+            finally:
+                if f is filename:
+                    f.seek(position)
         finally:
-            f.close()
+            if f is not filename:
+                f.close()
 
         return length
 

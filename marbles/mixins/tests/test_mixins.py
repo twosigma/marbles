@@ -20,8 +20,10 @@
 #  IN THE SOFTWARE.
 #
 
+import io
 import operator
 import os
+import tempfile
 import unittest
 from unittest import mock
 from datetime import date, datetime, timedelta, timezone
@@ -321,6 +323,30 @@ class TestFileMixins(unittest.TestCase):
             self.kls._get_or_open_file(1)
         self.assertEqual(e.exception.args[0],
                          'filename must be str or bytes, or a file')
+
+    def test_file_assertions_preserve_caller_stream(self):
+        with tempfile.NamedTemporaryFile(mode='w+', suffix='.csv',
+                                         encoding='utf-8') as stream:
+            stream.write('abc')
+            stream.seek(1)
+            self.kls.assertFileNameEqual(stream, stream.name)
+            self.kls.assertFileTypeEqual(stream, self.filetype)
+            self.kls.assertFileEncodingEqual(stream, 'utf-8')
+            self.kls.assertFileSizeEqual(stream, 3)
+            self.assertEqual(stream.read(), 'bc')
+
+    def test_failed_size_assertion_preserves_caller_stream(self):
+        with io.BytesIO(b'abc') as stream:
+            stream.seek(1)
+            with self.assertRaises(AssertionError):
+                self.kls.assertFileSizeEqual(stream, 4)
+            self.assertEqual(stream.read(), b'bc')
+
+    def test_path_assertion_closes_file(self):
+        with mock.patch('marbles.mixins.mixins.open', mock.mock_open()) as m:
+            m.return_value.name = self.filename
+            self.kls.assertFileNameEqual(self.filename, self.filename)
+            m.return_value.close.assert_called_once_with()
 
     def test_get_file_info(self):
         # The name of the method being tested, expected attributes,
